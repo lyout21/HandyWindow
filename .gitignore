@@ -1,0 +1,15 @@
+# 默认忽略仓库根目录下的所有内容
+/*
+
+# 仅保留核心代码与示例目录
+!/cmake/
+!/examples/
+!/include/
+!/src/
+
+# 保留根级构建入口与说明文档
+!/CMakeLists.txt
+!/README.md
+
+# 保留 .gitignore 自身,使忽略规则可被仓库跟踪
+!/.gitignore
