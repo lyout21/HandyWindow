@@ -4,11 +4,11 @@
 
 namespace HandyWindow
 {
-    class FramelessWindowAgent;
+    class WidgetWindowShell;
 }
 
 /**
- * @brief Widgets 示例的主窗口,演示如何把 FramelessWindowAgent
+ * @brief Widgets 示例的主窗口,演示如何把 WidgetWindowShell
  *        绑定到 QMainWindow 并接管标题栏与系统按钮。
  */
 class MainWindow final : public QMainWindow
@@ -22,5 +22,5 @@ public:
     explicit MainWindow(QWidget *parent = nullptr);
 
 private:
-    HandyWindow::FramelessWindowAgent *agent_ = nullptr;
+    HandyWindow::WidgetWindowShell *shell_ = nullptr;
 };

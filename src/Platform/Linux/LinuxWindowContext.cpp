@@ -1,5 +1,8 @@
 ﻿#include "LinuxWindowContext.h"
 
+#include "Core/WindowDelegate.h"
+#include "LinuxSystemMenu.h"
+
 #include <QByteArray>
 #include <QGuiApplication>
 #include <QProcessEnvironment>
@@ -30,7 +33,7 @@ namespace HandyWindow::Internal
      * @param item_delegate 窗口项代理(取得所有权)。
      * @param parent Qt 父对象。
      */
-    LinuxWindowContext::LinuxWindowContext(std::unique_ptr<WindowItemDelegate> item_delegate, QObject *parent)
+    LinuxWindowContext::LinuxWindowContext(std::unique_ptr<WindowDelegate> item_delegate, QObject *parent)
         : QtWindowContext(std::move(item_delegate), parent)
     {
     }
@@ -98,16 +101,12 @@ namespace HandyWindow::Internal
     }
 
     /**
-     * @brief 显示系统菜单:Wayland 下优先尝试合成器协议,失败则回退到 Qt 实现。
+     * @brief 请求 Linux 窗口管理器显示原生系统菜单。
      * @param global_pos 菜单弹出位置(屏幕全局坐标)。
      */
     void LinuxWindowContext::showSystemMenu(const QPoint &global_pos)
     {
-        if (isWaylandSession() && requestWaylandWindowMenu(global_pos))
-        {
-            return;
-        }
-        QtWindowContext::showSystemMenu(global_pos);
+        LinuxSystemMenu::show(window(), itemDelegate() ? itemDelegate()->nativeWindowId() : 0, global_pos);
     }
 
     /**
@@ -243,20 +242,4 @@ namespace HandyWindow::Internal
 #endif
     }
 
-    /**
-     * @brief 通过 Wayland 协议请求合成器弹出窗口菜单(占位实现)。
-     * @param global_pos 菜单弹出位置(屏幕全局坐标)。
-     * @return 成功请求返回 true,占位实现始终返回 false。
-     */
-    bool LinuxWindowContext::requestWaylandWindowMenu(const QPoint &global_pos)
-    {
-        Q_UNUSED(global_pos)
-        // TODO(linux): 通过 wl_proxy 绑定 xdg_toplevel.show_window_menu。
-        // 调用需要最近一次按键事件的 wl_seat 与 serial,二者可通过
-        // QPlatformNativeInterface::nativeResourceForWindow("compositor" / "surface")
-        // 配合 Qt 私有的 Wayland 头文件获取。
-        // 在该依赖加入之前,直接返回 "未处理",让调用方回退到
-        // Widgets 层的可移植 QMenu。
-        return false;
-    }
 }// namespace HandyWindow::Internal

@@ -26,15 +26,15 @@
 ## 核心特性
 
 - **跨 Qt 版本支持** — 同一份代码可在 Qt 5.14、Qt 5.15 与 Qt 6.x 上构建。
-- **同时面向 Widgets 与 Quick** — 提供 `FramelessWindowAgent` 与 `QuickWindowAgent` 两套 API,共享底层 Context。
-- **Agent 模式,零侵入** — 无需继承新的基类,在已有 `QMainWindow` / `QQuickWindow` 上 `setup()` 即可接管。
+- **同时面向 Widgets 与 Quick** — 提供 `WidgetWindowShell` 与 `QuickWindowShell` 两套 API,共享底层 Context。
+- **Shell 模式,零侵入** — 无需继承新的基类,在已有 `QMainWindow` / `QQuickWindow` 上 `attachTo()` 即可接管。
 - **原生体验保留** — Windows 上保留系统阴影、原生缩放、双击最大化、自动隐藏任务栏触发边缘、DPI 感知系统菜单。
 - **Windows 11 Snap Layout** — Win32 Context 原生支持;Qt Context 在 build 22000+ 自动安装轻量 Snap Layout bridge。
-- **自定义命中测试** — `setTitleBar()` / `setSystemButton()` / `setHitTestVisible()` 三件套,精确控制可拖动、可点击区域。
-- **系统按钮原生语义** — 把自绘按钮映射为 `WindowIcon` / `Minimize` / `Maximize` / `Close` / `Help`,获得原生 hover 反馈。
+- **自定义命中测试** — `setCaptionArea()` / `setCaptionButton()` / `setCaptionInteractive()` 三件套,精确控制可拖动、可点击区域。
+- **系统按钮原生语义** — 把自绘按钮映射为 `Icon` / `Minimize` / `Maximize` / `Close` / `Help`,获得原生 hover 反馈。
 - **DWM 视觉材质** — 可选启用 Mica / Mica Alt / Acrylic / DWM Blur(Windows 11)。
-- **系统菜单与窗口操作** — `showSystemMenu()` / `centralize()` / `raiseWindow()` 跨平台一致调用。
-- **系统主题检测** — `StyleAgent` 提供 Light / Dark / HighContrast 主题与系统强调色查询。
+- **系统菜单与窗口操作** — `showSystemMenu()` / `centerOnScreen()` / `activateWindow()` 跨平台一致调用。
+- **系统主题检测** — `StyleMonitor` 提供 Light / Dark / HighContrast 主题与系统强调色查询。
 - **可裁剪** — 支持静态/动态库、可关闭 Quick 模块、可关闭 Win32 原生 Context 强制走 Qt fallback。
 
 ## 平台兼容性
@@ -44,8 +44,8 @@
 | **Windows 10 / 11** | Win32 原生 Context | 原生命中、DPI 系统菜单、Snap Layout、最大化/全屏边缘补偿、DWM 材质(构建选项开启) |
 | **Windows 11**(Qt Context) | Qt Context + Snap Layout Bridge | build 22000+ 自动安装轻量 bridge,最大化按钮返回 `HTMAXBUTTON`,支持 native handle 重建 |
 | **Windows 10**(Qt Context) | 纯 Qt fallback | 不安装 Snap Layout bridge,其余行为与 Qt Context 一致 |
-| **Linux / X11** | Qt Context | 优先使用 `startSystemMove/Resize`,失败回退到手动模拟 |
-| **Linux / Wayland** | Qt Context | 依赖 compositor 的系统 move/resize;不保证应用直接设置全局位置 |
+| **Linux / X11** | Qt Context | 通过 `_GTK_SHOW_WINDOW_MENU` 请求原生系统菜单; move/resize 失败回退到手动模拟 |
+| **Linux / Wayland** | Qt Context | Qt 6.5+ 通过 `xdg_toplevel.show_window_menu` 请求原生菜单(需最近输入 serial); move/resize 依赖 compositor |
 | **macOS** | Cocoa + Qt Context | full-size content view、原生红黄绿按钮显隐与重定位、基础透明背景 |
 | **Qt Quick** | 与 Widgets 共用底层 Context | Qt 5.14 / 5.15 / 6 可选构建,渲染后端差异需按发布清单验证 |
 
@@ -58,14 +58,14 @@ HandyWindow/
 ├── CMakeLists.txt
 ├── cmake/                      # CMake package 配置模板
 ├── include/HandyWindow/        # 公开头文件
-│   ├── FramelessWindowAgent.h  # Widgets 代理
-│   ├── QuickWindowAgent.h      # Quick 代理
-│   ├── StyleAgent.h            # 系统主题/强调色
+│   ├── WidgetWindowShell.h  # Widgets 代理
+│   ├── QuickWindowShell.h      # Quick 代理
+│   ├── StyleMonitor.h            # 系统主题/强调色
 │   └── HandyWindowGlobal.h     # 导出宏与属性键名常量
 ├── src/
-│   ├── Core/                   # 抽象 Context、命中测试、StyleAgent、工厂
-│   ├── Widgets/                # Widgets Agent 与 Item Delegate
-│   ├── Quick/                  # Quick Agent 与 Item Delegate
+│   ├── Core/                   # 抽象 Context、命中测试、StyleMonitor、工厂
+│   ├── Widgets/                # Widgets Shell 与 Item Delegate
+│   ├── Quick/                  # Quick Shell 与 Item Delegate
 │   └── Platform/
 │       ├── Windows/            # Win32 Context、SnapLayout bridge、SystemMenu
 │       ├── Qt/                 # 跨平台 Qt fallback Context
@@ -73,7 +73,7 @@ HandyWindow/
 │       └── Linux/              # Linux Qt Context
 └── examples/
     ├── WidgetsDemo/            # QMainWindow + 自定义标题栏示例
-    └── QuickDemo/              # QML ApplicationWindow + WindowAgent 示例
+    └── QuickDemo/              # QML ApplicationWindow + WindowShell 示例
 ```
 
 ## 构建
@@ -108,18 +108,18 @@ target_link_libraries(app PRIVATE HandyWindow::Widgets)
 
 | Target | 说明 |
 | --- | --- |
-| `HandyWindow::Core` | 平台 Context、命中测试、`StyleAgent` |
-| `HandyWindow::Widgets` | `FramelessWindowAgent`(依赖 `Core`) |
-| `HandyWindow::Quick` | `QuickWindowAgent`(依赖 `Core`,需启用 `HANDY_WINDOW_BUILD_QUICK`) |
+| `HandyWindow::Core` | 平台 Context、命中测试、`StyleMonitor` |
+| `HandyWindow::Widgets` | `WidgetWindowShell`(依赖 `Core`) |
+| `HandyWindow::Quick` | `QuickWindowShell`(依赖 `Core`,需启用 `HANDY_WINDOW_BUILD_QUICK`) |
 
 ## 窗口属性
 
-通过 `windowAttribute()` 与 `setWindowAttribute()` 读写,未知键、只读写入、无效类型或系统不支持时返回 `false` / 无效 `QVariant`。键名常量定义在 `HandyWindow::Attribute` 命名空间内。
+通过 `windowAttribute()` 与 `setWindowAttribute()` 读写,未知键、只读写入、无效类型或系统不支持时返回 `false` / 无效 `QVariant`。键名常量定义在 `HandyWindow::WindowAttribute` 命名空间内。
 
 | 属性键 | 类型 | 平台 | 说明 |
 | --- | --- | --- | --- |
 | `border-thickness` | `int`(只读) | All | 系统边框厚度(逻辑像素) |
-| `title-bar-height` | `int`(只读) | All | 系统推荐标题栏高度 |
+| `caption-height` | `int`(只读) | All | 系统推荐标题栏高度 |
 | `dark-mode` | `bool` | Windows | 启用沉浸式深色窗口框架(Windows 10 1809+) |
 | `mica` | `bool` | Windows 11 | 启用 Mica 背景材质 |
 | `mica-alt` | `bool` | Windows 11 22H2+ | 启用 Mica Alt (tabbed) 背景 |
@@ -127,8 +127,8 @@ target_link_libraries(app PRIVATE HandyWindow::Widgets)
 | `dwm-blur` | `bool` | Windows | 启用/关闭 DWM Accent blur |
 | `blur-effect` | `bool` / `QString` | macOS | 控制 NSVisualEffectView (`"dark"` / `"light"` / `"none"`) |
 | `extra-margins` | `QMargins` | Windows | 调整 DWM 扩展非客户区(高级用法) |
-| `no-system-buttons` | `bool` | macOS | 是否隐藏原生红黄绿按钮 |
-| `system-button-offset` | `QPoint` | macOS | 移动原生按钮位置 |
+| `no-caption-buttons` | `bool` | macOS | 是否隐藏原生红黄绿按钮 |
+| `caption-button-offset` | `QPoint` | macOS | 移动原生按钮位置 |
 | `window-system` | `QString`(只读) | All | 返回当前激活的 Context 名称 |
 | `manual-position-fallback` | `bool` | Linux/X11 | 当 `startSystemMove/Resize` 失败时是否回退到手动模拟 |
 
@@ -151,18 +151,18 @@ target_link_libraries(app PRIVATE HandyWindow::Widgets)
 QWidget / QMainWindow              QQuickWindow / QQuickItem
         │                                    │
         ▼                                    ▼
-FramelessWindowAgent                 QuickWindowAgent
+WidgetWindowShell                 QuickWindowShell
         │                                    │
         └────────────────┬───────────────────┘
                          ▼
-                AbstractWindowContext
+                WindowContext
         公共状态、命中测试、QWindow 生命周期管理
                          │
         ┌────────────────┼────────────────┐
         ▼                ▼                ▼
  Win32WindowContext   QtWindowContext   CocoaWindowContext
         │                                    │
-        └─── WidgetItemDelegate / QuickItemDelegate ───┘
+        └─── WidgetWindowDelegate / QuickWindowDelegate ───┘
               负责 QWidget / QQuickItem 几何与可见性映射
 ```
 
@@ -170,7 +170,7 @@ FramelessWindowAgent                 QuickWindowAgent
 
 1. 是否落在窗口缩放边/角(可缩放窗口优先)
 2. 是否落在已注册的系统按钮上
-3. 是否落在 `setHitTestVisible(true)` 的控件 / Item 上
+3. 是否落在 `setCaptionInteractive(true)` 的控件 / Item 上
 4. 是否落在可见的标题栏内(剩余区域 = 拖动区)
 5. 其余 → 普通客户区
 
@@ -181,4 +181,3 @@ FramelessWindowAgent                 QuickWindowAgent
 ## 许可证
 
 本项目以 MIT License 发布。
-

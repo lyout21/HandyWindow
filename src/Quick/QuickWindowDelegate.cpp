@@ -1,4 +1,4 @@
-﻿#include "QuickItemDelegate.h"
+﻿#include "QuickWindowDelegate.h"
 
 #include <QQuickItem>
 #include <QQuickWindow>
@@ -9,7 +9,7 @@ namespace HandyWindow::Internal
      * @brief 使用宿主 QQuickWindow 构造代理。
      * @param host_window 宿主 QQuickWindow,后续所有查询都基于该窗口展开。
      */
-    QuickItemDelegate::QuickItemDelegate(QQuickWindow *host_window)
+    QuickWindowDelegate::QuickWindowDelegate(QQuickWindow *host_window)
         : host_window_(host_window)
     {
     }
@@ -18,7 +18,7 @@ namespace HandyWindow::Internal
      * @brief 返回宿主 QQuickWindow。
      * @return 宿主 QQuickWindow 指针,可能为 nullptr。
      */
-    QObject *QuickItemDelegate::hostObject() const
+    QObject *QuickWindowDelegate::hostObject() const
     {
         return host_window_;
     }
@@ -27,7 +27,7 @@ namespace HandyWindow::Internal
      * @brief 返回宿主 QQuickWindow 自身作为 QWindow。
      * @return QWindow 指针,可能为 nullptr。
      */
-    QWindow *QuickItemDelegate::hostWindow() const
+    QWindow *QuickWindowDelegate::hostWindow() const
     {
         return host_window_;
     }
@@ -36,7 +36,7 @@ namespace HandyWindow::Internal
      * @brief 返回宿主窗口的 WinId。
      * @return 原生窗口句柄,无效时返回 0。
      */
-    WId QuickItemDelegate::nativeWindowId() const
+    WId QuickWindowDelegate::nativeWindowId() const
     {
         return host_window_ ? host_window_->winId() : 0;
     }
@@ -47,7 +47,7 @@ namespace HandyWindow::Internal
      * @param window 目标窗口。
      * @return 属于该窗口的 QQuickItem 返回 true,否则返回 false。
      */
-    bool QuickItemDelegate::belongsToWindow(const QObject *item, const QWindow *window) const
+    bool QuickWindowDelegate::belongsToWindow(const QObject *item, const QWindow *window) const
     {
         if (item == host_window_ && window == host_window_)
         {
@@ -62,7 +62,7 @@ namespace HandyWindow::Internal
      * @param item 待判断对象。
      * @return 可见返回 true,否则返回 false。
      */
-    bool QuickItemDelegate::isVisible(const QObject *item) const
+    bool QuickWindowDelegate::isVisible(const QObject *item) const
     {
         const auto quick_item = qobject_cast<const QQuickItem *>(item);
         return quick_item && quick_item->isVisible() && quick_item->opacity() > 0.0;
@@ -73,7 +73,7 @@ namespace HandyWindow::Internal
      * @param item 待判断对象。
      * @return 可用返回 true,否则返回 false。
      */
-    bool QuickItemDelegate::isEnabled(const QObject *item) const
+    bool QuickWindowDelegate::isEnabled(const QObject *item) const
     {
         const auto quick_item = qobject_cast<const QQuickItem *>(item);
         return quick_item && quick_item->isEnabled();
@@ -84,7 +84,7 @@ namespace HandyWindow::Internal
      * @param item 目标对象。
      * @return Item 在场景坐标系下的矩形,无效时返回空矩形。
      */
-    QRect QuickItemDelegate::geometryInWindow(const QObject *item) const
+    QRect QuickWindowDelegate::geometryInWindow(const QObject *item) const
     {
         const auto quick_item = qobject_cast<const QQuickItem *>(item);
         if (!quick_item)
@@ -99,7 +99,7 @@ namespace HandyWindow::Internal
      * @param global_pos 屏幕全局坐标。
      * @return 宿主窗口局部坐标。
      */
-    QPoint QuickItemDelegate::mapFromGlobal(const QPoint &global_pos) const
+    QPoint QuickWindowDelegate::mapFromGlobal(const QPoint &global_pos) const
     {
         return host_window_ ? host_window_->mapFromGlobal(global_pos) : QPoint();
     }

@@ -9,7 +9,7 @@ namespace HandyWindow::Internal::Win32NonClientEventHelper
      * @param hit_test NC 命中测试值。
      * @return 属于系统按钮返回 true,否则返回 false。
      */
-    bool isSystemButtonHit(WPARAM hit_test);
+    bool isCaptionButtonHit(WPARAM hit_test);
 
     /**
      * @brief 将非客户区鼠标消息转发到客户区。

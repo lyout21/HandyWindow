@@ -20,7 +20,7 @@ namespace HandyWindow::Internal
          * @param item_delegate 窗口项代理(取得所有权)。
          * @param parent Qt 父对象。
          */
-        explicit LinuxWindowContext(std::unique_ptr<WindowItemDelegate> item_delegate, QObject *parent = nullptr);
+        explicit LinuxWindowContext(std::unique_ptr<WindowDelegate> item_delegate, QObject *parent = nullptr);
 
         /**
          * @brief 查询 Linux 平台特有属性,如桌面、合成器、会话类型、GTK 阴影等。
@@ -38,7 +38,7 @@ namespace HandyWindow::Internal
         bool setWindowAttribute(const QString &key, const QVariant &value) override;
 
         /**
-         * @brief 显示系统菜单:Wayland 下优先尝试合成器协议,失败则回退到 Qt 实现。
+         * @brief 请求 Linux 窗口管理器显示原生系统菜单,不支持时安全返回。
          * @param global_pos 菜单弹出位置(屏幕全局坐标)。
          */
         void showSystemMenu(const QPoint &global_pos) override;
@@ -87,20 +87,6 @@ namespace HandyWindow::Internal
          * @return 应用成功返回 true,占位实现始终返回 false。
          */
         bool applyGtkFrameExtents(const QMargins &margins);
-
-        /**
-         * @brief 通过 Wayland 协议请求合成器弹出窗口菜单(占位实现)。
-         * @param global_pos 菜单弹出位置(屏幕全局坐标)。
-         * @return 成功请求返回 true,占位实现始终返回 false。
-         */
-        bool requestWaylandWindowMenu(const QPoint &global_pos);
-
-        /**
-         * @brief 显示纯 Qt 回退实现的系统菜单。
-         * @param global_pos 菜单弹出位置(屏幕全局坐标)。
-         * @return 显示成功返回 true,失败返回 false。
-         */
-        bool showFallbackSystemMenu(const QPoint &global_pos);
 
         QMargins gtk_frame_extents_{};
         bool gtk_frame_extents_set_ = false;

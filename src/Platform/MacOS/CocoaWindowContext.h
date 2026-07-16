@@ -20,7 +20,7 @@ namespace HandyWindow::Internal
          * @param item_delegate 窗口项代理(取得所有权)。
          * @param parent Qt 父对象。
          */
-        explicit CocoaWindowContext(std::unique_ptr<WindowItemDelegate> item_delegate, QObject *parent = nullptr);
+        explicit CocoaWindowContext(std::unique_ptr<WindowDelegate> item_delegate, QObject *parent = nullptr);
 
         /**
          * @brief 析构,并触发平台层清理。
@@ -47,7 +47,7 @@ namespace HandyWindow::Internal
          * @brief 在父类初始化之上配置 NSWindow 的标题栏与全尺寸内容视图。
          * @return 初始化成功返回 true,失败返回 false。
          */
-        bool setupPlatform() override;
+        bool attachToPlatform() override;
 
         /**
          * @brief 还原 NSWindow 配置,并卸载父类资源。
@@ -92,16 +92,16 @@ namespace HandyWindow::Internal
         void reapplyWindowAttributes();
 
         /**
-         * @brief 根据 no_system_buttons_ 隐藏或显示三枚原生系统按钮。
+         * @brief 根据 no_caption_buttons_ 隐藏或显示三枚原生系统按钮。
          * @return 应用成功返回 true,失败或目标窗口缺失返回 false。
          */
-        bool applySystemButtonVisibility();
+        bool applyCaptionButtonVisibility();
 
         /**
          * @brief 应用自定义的系统按钮偏移位置。
          * @return 应用成功返回 true,失败返回 false。
          */
-        bool applySystemButtonOffset();
+        bool applyCaptionButtonOffset();
 
         /**
          * @brief 应用指定的模糊效果(none/system/light/dark)。
@@ -115,9 +115,9 @@ namespace HandyWindow::Internal
          */
         void releaseVisualEffectView();
 
-        bool no_system_buttons_ = false;
+        bool no_caption_buttons_ = false;
         QString blur_effect_;
-        QPoint system_button_offset_;
+        QPoint caption_button_offset_;
         void *visual_effect_view_ = nullptr;
         void *configured_window_ = nullptr;
         void *original_background_color_ = nullptr;
@@ -126,9 +126,9 @@ namespace HandyWindow::Internal
         bool original_titlebar_transparent_ = false;
         bool original_movable_by_background_ = false;
         bool original_opaque_ = true;
-        bool original_system_button_hidden_[3] = {};
-        QRectF original_system_button_frames_[3];
+        bool original_caption_button_hidden_[3] = {};
+        QRectF original_caption_button_frames_[3];
         bool native_state_saved_ = false;
-        bool system_button_offset_set_ = false;
+        bool caption_button_offset_set_ = false;
     };
 }// namespace HandyWindow::Internal

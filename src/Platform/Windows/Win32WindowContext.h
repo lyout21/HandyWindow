@@ -1,6 +1,6 @@
 ﻿#pragma once
 
-#include "Core/AbstractWindowContext.h"
+#include "Core/WindowContext.h"
 #include "Core/QtCompat.h"
 
 #include "Win32WindowHook.h"
@@ -14,7 +14,7 @@ namespace HandyWindow::Internal
      * @brief Windows 平台的无边框窗口上下文实现,
      *        负责裁剪非客户区、转发命中测试、应用 DWM 暗色/Mica/Blur 等效果。
      */
-    class Win32WindowContext final : public AbstractWindowContext, public QAbstractNativeEventFilter
+    class Win32WindowContext final : public WindowContext, public QAbstractNativeEventFilter
     {
         Q_OBJECT
 
@@ -24,7 +24,7 @@ namespace HandyWindow::Internal
          * @param item_delegate 窗口项代理(取得所有权)。
          * @param parent Qt 父对象。
          */
-        explicit Win32WindowContext(std::unique_ptr<WindowItemDelegate> item_delegate, QObject *parent = nullptr);
+        explicit Win32WindowContext(std::unique_ptr<WindowDelegate> item_delegate, QObject *parent = nullptr);
 
         /**
          * @brief 析构,并触发平台层清理。
@@ -55,14 +55,14 @@ namespace HandyWindow::Internal
         /**
          * @brief 将窗口提升为前台并请求系统级激活。
          */
-        void raiseWindow() override;
+        void activateWindow() override;
 
     protected:
         /**
          * @brief 安装事件过滤器与原生事件过滤器,绑定原生窗口。
          * @return 初始化成功返回 true,失败返回 false。
          */
-        bool setupPlatform() override;
+        bool attachToPlatform() override;
 
         /**
          * @brief 卸载事件过滤器、还原窗口风格、卸载窗口过程钩子。
@@ -160,19 +160,19 @@ namespace HandyWindow::Internal
          * @brief 当前 DPI 下的逻辑标题栏高度。
          * @return 标题栏高度(逻辑像素)。
          */
-        int titleBarHeight() const;
+        int captionHeight() const;
 
         /**
          * @brief 当前 DPI 下的原生标题栏高度。
          * @return 标题栏高度(原生像素)。
          */
-        int nativeTitleBarHeight() const;
+        int nativeCaptionHeight() const;
 
         /**
          * @brief 系统按钮顶部用于触发窗口拉伸的边带宽度。
          * @return 边带宽度(原生像素)。
          */
-        int systemButtonResizeBorder() const;
+        int captionButtonResizeBorder() const;
 
         /**
          * @brief 应用/取消 DWM 沉浸式暗色模式。
@@ -222,7 +222,7 @@ namespace HandyWindow::Internal
         QString active_material_;
         QMargins extra_margins_;
         bool extra_margins_set_ = false;
-        bool tracking_system_button_ = false;
+        bool tracking_caption_button_ = false;
         // 防止 WM_SETTEXT/WM_SETICON 的防闪烁技巧在重入(嵌套 SendMessage、
         // 无障碍回调等)时把窗口错误地遗留在"风格上不可见"状态。
         bool suppressing_title_flicker_ = false;

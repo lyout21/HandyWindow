@@ -10,12 +10,12 @@ ApplicationWindow {
     visible: false
     title: "HandyWindow Quick Demo"
 
-    WindowAgent {
-        id: agent
+    WindowShell {
+        id: shell
     }
 
     header: Rectangle {
-        id: titleBar
+        id: captionArea
         height: 42
         color: "#30343b"
 
@@ -37,12 +37,12 @@ ApplicationWindow {
     }
 
     Component.onCompleted: {
-        if (agent.setup(window)) {
-            agent.titleBar = titleBar
-            agent.setSystemButton(WindowAgent.Minimize, minimizeButton)
-            agent.setSystemButton(WindowAgent.Maximize, maximizeButton)
-            agent.setSystemButton(WindowAgent.Close, closeButton)
-            agent.setHitTestVisible(settingsButton, true)
+        if (shell.attachTo(window)) {
+            shell.captionArea = captionArea
+            shell.setCaptionButton(WindowShell.Minimize, minimizeButton)
+            shell.setCaptionButton(WindowShell.Maximize, maximizeButton)
+            shell.setCaptionButton(WindowShell.Close, closeButton)
+            shell.setCaptionInteractive(settingsButton, true)
         }
         window.visible = true
     }

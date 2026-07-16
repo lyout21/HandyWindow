@@ -1,12 +1,15 @@
-﻿#include <HandyWindow/StyleAgent.h>
+﻿#include <HandyWindow/StyleMonitor.h>
 
 #include "QtCompat.h"
+#include "StyleDetection.h"
 
 #include <QAbstractNativeEventFilter>
 #include <QCoreApplication>
 #include <QEvent>
 #include <QGuiApplication>
 #include <QPalette>
+#include <QProcessEnvironment>
+#include <QStyleHints>
 
 #ifdef Q_OS_WIN
     #include <dwmapi.h>
@@ -23,32 +26,51 @@ namespace HandyWindow
          * @brief 探测当前系统主题(暗色/亮色/高对比度)。
          * @return 当前系统的主题枚举。
          */
-        StyleAgent::SystemTheme detectSystemTheme()
+        StyleMonitor::SystemTheme detectSystemTheme()
         {
 #ifdef Q_OS_WIN
             HIGHCONTRASTW high_contrast{};
             high_contrast.cbSize = sizeof(high_contrast);
             if (SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof(high_contrast), &high_contrast, 0) && (high_contrast.dwFlags & HCF_HIGHCONTRASTON))
             {
-                return StyleAgent::SystemTheme::HighContrast;
+                return StyleMonitor::SystemTheme::HighContrast;
             }
 
             DWORD light_theme = 1;
             DWORD value_size = sizeof(light_theme);
             if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", L"AppsUseLightTheme", RRF_RT_REG_DWORD, nullptr, &light_theme, &value_size) == ERROR_SUCCESS)
             {
-                return light_theme == 0 ? StyleAgent::SystemTheme::Dark : StyleAgent::SystemTheme::Light;
+                return light_theme == 0 ? StyleMonitor::SystemTheme::Dark : StyleMonitor::SystemTheme::Light;
+            }
+#endif
+#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
+            if (QGuiApplication::instance() && QGuiApplication::styleHints())
+            {
+                switch (QGuiApplication::styleHints()->colorScheme())
+                {
+                    case Qt::ColorScheme::Light:
+                        return StyleMonitor::SystemTheme::Light;
+                    case Qt::ColorScheme::Dark:
+                        return StyleMonitor::SystemTheme::Dark;
+                    case Qt::ColorScheme::Unknown:
+                    default:
+                        break;
+                }
             }
 #endif
 #ifdef Q_OS_LINUX
-            return StyleAgent::SystemTheme::Unknown;
+            const auto linux_theme = Internal::detectLinuxSystemTheme(QProcessEnvironment::systemEnvironment());
+            if (linux_theme != StyleMonitor::SystemTheme::Unknown)
+            {
+                return linux_theme;
+            }
 #endif
             if (!QGuiApplication::instance())
             {
-                return StyleAgent::SystemTheme::Unknown;
+                return StyleMonitor::SystemTheme::Unknown;
             }
             const QColor window_color = QGuiApplication::palette().color(QPalette::Window);
-            return window_color.lightness() < 128 ? StyleAgent::SystemTheme::Dark : StyleAgent::SystemTheme::Light;
+            return window_color.lightness() < 128 ? StyleMonitor::SystemTheme::Dark : StyleMonitor::SystemTheme::Light;
         }
 
         /**
@@ -71,7 +93,11 @@ namespace HandyWindow
 #endif
             if (QGuiApplication::instance())
             {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 6, 0)
+                return QGuiApplication::palette().color(QPalette::Accent);
+#else
                 return QGuiApplication::palette().color(QPalette::Highlight);
+#endif
             }
             return {};
         }
@@ -80,7 +106,7 @@ namespace HandyWindow
          * @brief 探测系统推荐的标题栏高度(像素)。
          * @return 推荐的标题栏高度。
          */
-        int detectTitleBarPreferredHeight()
+        int detectPreferredCaptionHeight()
         {
 #ifdef Q_OS_WIN
             UINT dpi = 96;
@@ -102,30 +128,36 @@ namespace HandyWindow
     }// namespace
 
     /**
-     * @brief StyleAgent 的私有实现,负责快照样式信息并监听系统事件。
+     * @brief StyleMonitor 的私有实现,负责快照样式信息并监听系统事件。
      */
-    class StyleAgentPrivate :
+    class StyleMonitorPrivate :
 #ifdef Q_OS_WIN
-            public QAbstractNativeEventFilter,
+        public QAbstractNativeEventFilter,
 #endif
-            public QObject
+        public QObject
     {
     public:
         /**
          * @brief 构造私有实现,采集首批样式快照并安装事件过滤器。
-         * @param owner 外部的 StyleAgent 实例。
+         * @param owner 外部的 StyleMonitor 实例。
          */
-        explicit StyleAgentPrivate(StyleAgent *owner)
+        explicit StyleMonitorPrivate(StyleMonitor *owner)
             : QObject(owner)
             , q(owner)
             , theme(detectSystemTheme())
             , accent(detectAccentColor())
-            , title_bar_height(detectTitleBarPreferredHeight())
+            , caption_height(detectPreferredCaptionHeight())
         {
             if (qGuiApp)
             {
                 qGuiApp->installEventFilter(this);
             }
+#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
+            if (qGuiApp && qGuiApp->styleHints())
+            {
+                connect(qGuiApp->styleHints(), &QStyleHints::colorSchemeChanged, this, [this](Qt::ColorScheme) { refresh(); });
+            }
+#endif
 #ifdef Q_OS_WIN
             if (QCoreApplication::instance())
             {
@@ -137,7 +169,7 @@ namespace HandyWindow
         /**
          * @brief 析构时移除原生事件过滤器。
          */
-        ~StyleAgentPrivate() override
+        ~StyleMonitorPrivate() override
         {
 #ifdef Q_OS_WIN
             if (QCoreApplication::instance())
@@ -164,11 +196,11 @@ namespace HandyWindow
                 accent = current_accent;
                 emit q->accentColorChanged(accent);
             }
-            const int current_height = detectTitleBarPreferredHeight();
-            if (current_height != title_bar_height)
+            const int current_height = detectPreferredCaptionHeight();
+            if (current_height != caption_height)
             {
-                title_bar_height = current_height;
-                emit q->titleBarPreferredHeightChanged(title_bar_height);
+                caption_height = current_height;
+                emit q->preferredCaptionHeightChanged(caption_height);
             }
         }
 
@@ -226,32 +258,32 @@ namespace HandyWindow
         }
 #endif
 
-        StyleAgent *q;
-        StyleAgent::SystemTheme theme;
+        StyleMonitor *q;
+        StyleMonitor::SystemTheme theme;
         QColor accent;
-        int title_bar_height;
+        int caption_height;
     };
 
     /**
      * @brief 构造样式代理对象。
      * @param parent Qt 父对象。
      */
-    StyleAgent::StyleAgent(QObject *parent)
+    StyleMonitor::StyleMonitor(QObject *parent)
         : QObject(parent)
-        , d_(std::make_unique<StyleAgentPrivate>(this))
+        , d_(std::make_unique<StyleMonitorPrivate>(this))
     {
     }
 
     /**
      * @brief 析构样式代理对象。
      */
-    StyleAgent::~StyleAgent() = default;
+    StyleMonitor::~StyleMonitor() = default;
 
     /**
      * @brief 获取当前系统主题。
      * @return 当前检测到的 SystemTheme 枚举值。
      */
-    StyleAgent::SystemTheme StyleAgent::systemTheme() const
+    StyleMonitor::SystemTheme StyleMonitor::systemTheme() const
     {
         return d_->theme;
     }
@@ -260,7 +292,7 @@ namespace HandyWindow
      * @brief 获取系统当前的强调色。
      * @return 系统强调色对应的 QColor。
      */
-    QColor StyleAgent::accentColor() const
+    QColor StyleMonitor::accentColor() const
     {
         return d_->accent;
     }
@@ -269,8 +301,8 @@ namespace HandyWindow
      * @brief 获取当前系统推荐的标题栏高度(逻辑像素)。
      * @return 推荐的标题栏高度。
      */
-    int StyleAgent::titleBarPreferredHeight() const
+    int StyleMonitor::preferredCaptionHeight() const
     {
-        return d_->title_bar_height;
+        return d_->caption_height;
     }
 }// namespace HandyWindow

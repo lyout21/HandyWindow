@@ -1,6 +1,6 @@
 ﻿#include "Win32WindowContext.h"
 
-#include "Core/WindowItemDelegate.h"
+#include "Core/WindowDelegate.h"
 #include "Win32NonClientEventHelper.h"
 #include "Win32SystemMenu.h"
 
@@ -20,6 +20,40 @@ namespace HandyWindow::Internal
 {
     namespace
     {
+        constexpr int kMaximumWindowSize = 16777215;
+
+        /**
+         * @brief 将 Qt 逻辑窗口尺寸转换为当前 Win32 窗口的原生跟踪尺寸。
+         * @param window Qt 窗口,提供逻辑尺寸与 DPI 信息。
+         * @param native_window 原生窗口句柄。
+         * @param logical_size Qt 窗口逻辑尺寸。
+         * @return 包含当前非客户区边框的原生窗口尺寸,失败时返回空尺寸。
+         */
+        QSize nativeWindowSize(QWindow *window, HWND native_window, const QSize &logical_size)
+        {
+            if (!window || !native_window || logical_size.width() < 0 || logical_size.height() < 0)
+            {
+                return {};
+            }
+
+            RECT window_rect{};
+            RECT client_rect{};
+            POINT client_origin{0, 0};
+            if (!GetWindowRect(native_window, &window_rect) || !GetClientRect(native_window, &client_rect) || !ClientToScreen(native_window, &client_origin))
+            {
+                return {};
+            }
+
+            const qreal scale = window->devicePixelRatio();
+            const int client_width = qRound(logical_size.width() * scale);
+            const int client_height = qRound(logical_size.height() * scale);
+            const int frame_left = client_origin.x - window_rect.left;
+            const int frame_top = client_origin.y - window_rect.top;
+            const int frame_right = window_rect.right - (client_origin.x + (client_rect.right - client_rect.left));
+            const int frame_bottom = window_rect.bottom - (client_origin.y + (client_rect.bottom - client_rect.top));
+            return QSize(client_width + frame_left + frame_right, client_height + frame_top + frame_bottom);
+        }
+
         // Windows 功能门控。运行时探测一次系统版本,后续调用可短路
         // 那些在旧系统上会每帧失败的 DwmSetWindowAttribute。
         /**
@@ -262,8 +296,8 @@ namespace HandyWindow::Internal
      * @param item_delegate 窗口项代理(取得所有权)。
      * @param parent Qt 父对象。
      */
-    Win32WindowContext::Win32WindowContext(std::unique_ptr<WindowItemDelegate> item_delegate, QObject *parent)
-        : AbstractWindowContext(std::move(item_delegate), parent)
+    Win32WindowContext::Win32WindowContext(std::unique_ptr<WindowDelegate> item_delegate, QObject *parent)
+        : WindowContext(std::move(item_delegate), parent)
     {
     }
 
@@ -286,9 +320,9 @@ namespace HandyWindow::Internal
         {
             return borderThickness();
         }
-        if (key == QStringLiteral("title-bar-height"))
+        if (key == QStringLiteral("caption-height"))
         {
-            return titleBarHeight();
+            return captionHeight();
         }
         if (key == QStringLiteral("dark-mode"))
         {
@@ -302,7 +336,7 @@ namespace HandyWindow::Internal
         {
             return active_material_ == key;
         }
-        return AbstractWindowContext::windowAttribute(key);
+        return WindowContext::windowAttribute(key);
     }
 
     /**
@@ -313,7 +347,7 @@ namespace HandyWindow::Internal
      */
     bool Win32WindowContext::setWindowAttribute(const QString &key, const QVariant &value)
     {
-        if (key == QStringLiteral("border-thickness") || key == QStringLiteral("title-bar-height"))
+        if (key == QStringLiteral("border-thickness") || key == QStringLiteral("caption-height"))
         {
             return false;
         }
@@ -387,9 +421,9 @@ namespace HandyWindow::Internal
     /**
      * @brief 将窗口提升为前台并请求系统级激活。
      */
-    void Win32WindowContext::raiseWindow()
+    void Win32WindowContext::activateWindow()
     {
-        AbstractWindowContext::raiseWindow();
+        WindowContext::activateWindow();
         if (HWND native_window = hook_.window())
         {
             // 非前台进程常被系统的前台锁拒绝。先放开本进程的前台权限,
@@ -407,7 +441,7 @@ namespace HandyWindow::Internal
      * @brief 安装事件过滤器与原生事件过滤器,绑定原生窗口。
      * @return 初始化成功返回 true,失败返回 false。
      */
-    bool Win32WindowContext::setupPlatform()
+    bool Win32WindowContext::attachToPlatform()
     {
         if (!window() || !hostObject() || !QCoreApplication::instance())
         {
@@ -430,7 +464,7 @@ namespace HandyWindow::Internal
      */
     void Win32WindowContext::teardownPlatform()
     {
-        tracking_system_button_ = false;
+        tracking_caption_button_ = false;
         if (QCoreApplication::instance())
         {
             QCoreApplication::instance()->removeNativeEventFilter(this);
@@ -465,7 +499,7 @@ namespace HandyWindow::Internal
                 }
             }
         }
-        return AbstractWindowContext::eventFilter(watched, event);
+        return WindowContext::eventFilter(watched, event);
     }
 
     /**
@@ -562,7 +596,7 @@ namespace HandyWindow::Internal
      */
     bool Win32WindowContext::bindNativeWindow()
     {
-        tracking_system_button_ = false;
+        tracking_caption_button_ = false;
         const auto native_window = window() ? reinterpret_cast<HWND>(itemDelegate()->nativeWindowId()) : nullptr;
         if (!native_window)
         {
@@ -723,10 +757,36 @@ namespace HandyWindow::Internal
                 return result;
             }
             case WM_GETMINMAXINFO: {
-                // 将最大化几何约束到所在显示器工作区,避免多显示器
-                // / 混合 DPI 下覆盖任务栏或欠缺一像素。
                 if (auto *info = reinterpret_cast<MINMAXINFO *>(l_param))
                 {
+                    // Win32Context 保持原生窗口过程的控制权,只读取 QWindow
+                    // 提供的逻辑尺寸并自行换算为包含当前非客户区的原生尺寸。
+                    if (window())
+                    {
+                        const QSize minimum_size = nativeWindowSize(window(), native_window, window()->minimumSize());
+                        if (minimum_size.width() > 0)
+                        {
+                            info->ptMinTrackSize.x = std::max(info->ptMinTrackSize.x, static_cast<LONG>(minimum_size.width()));
+                        }
+                        if (minimum_size.height() > 0)
+                        {
+                            info->ptMinTrackSize.y = std::max(info->ptMinTrackSize.y, static_cast<LONG>(minimum_size.height()));
+                        }
+
+                        const QSize maximum_size = window()->maximumSize();
+                        const QSize native_maximum_size = nativeWindowSize(window(), native_window, maximum_size);
+                        if (maximum_size.width() > 0 && maximum_size.width() < kMaximumWindowSize && native_maximum_size.width() > 0)
+                        {
+                            info->ptMaxTrackSize.x = info->ptMaxTrackSize.x > 0 ? std::min(info->ptMaxTrackSize.x, static_cast<LONG>(native_maximum_size.width())) : static_cast<LONG>(native_maximum_size.width());
+                        }
+                        if (maximum_size.height() > 0 && maximum_size.height() < kMaximumWindowSize && native_maximum_size.height() > 0)
+                        {
+                            info->ptMaxTrackSize.y = info->ptMaxTrackSize.y > 0 ? std::min(info->ptMaxTrackSize.y, static_cast<LONG>(native_maximum_size.height())) : static_cast<LONG>(native_maximum_size.height());
+                        }
+                    }
+
+                    // 将最大化几何约束到所在显示器工作区,避免多显示器
+                    // / 混合 DPI 下覆盖任务栏或欠缺一像素。
                     HMONITOR monitor = MonitorFromWindow(native_window, MONITOR_DEFAULTTONEAREST);
                     MONITORINFO monitor_info{};
                     monitor_info.cbSize = sizeof(monitor_info);
@@ -799,29 +859,29 @@ namespace HandyWindow::Internal
                 break;
             }
             case WM_NCMOUSEMOVE:
-                if (Win32NonClientEventHelper::isSystemButtonHit(w_param))
+                if (Win32NonClientEventHelper::isCaptionButtonHit(w_param))
                 {
                     TRACKMOUSEEVENT tracking{sizeof(TRACKMOUSEEVENT), TME_LEAVE | TME_NONCLIENT, native_window, 0};
                     TrackMouseEvent(&tracking);
-                    tracking_system_button_ = true;
+                    tracking_caption_button_ = true;
                     Win32NonClientEventHelper::forwardMouseMessage(hook_.window(), message, w_param, l_param);
                 }
-                else if (tracking_system_button_)
+                else if (tracking_caption_button_)
                 {
-                    tracking_system_button_ = false;
+                    tracking_caption_button_ = false;
                     Win32NonClientEventHelper::forwardMouseMessage(hook_.window(), WM_NCMOUSELEAVE, 0, 0);
                 }
                 break;
             case WM_NCMOUSELEAVE:
-                if (tracking_system_button_)
+                if (tracking_caption_button_)
                 {
-                    tracking_system_button_ = false;
+                    tracking_caption_button_ = false;
                     Win32NonClientEventHelper::forwardMouseMessage(hook_.window(), message, w_param, l_param);
                 }
                 break;
             case WM_NCLBUTTONDOWN:
             case WM_NCLBUTTONDBLCLK:
-                if (Win32NonClientEventHelper::isSystemButtonHit(w_param))
+                if (Win32NonClientEventHelper::isCaptionButtonHit(w_param))
                 {
                     Win32NonClientEventHelper::forwardMouseMessage(hook_.window(), message, w_param, l_param);
                     handled = true;
@@ -829,7 +889,7 @@ namespace HandyWindow::Internal
                 }
                 break;
             case WM_NCLBUTTONUP:
-                if (Win32NonClientEventHelper::isSystemButtonHit(w_param))
+                if (Win32NonClientEventHelper::isCaptionButtonHit(w_param))
                 {
                     Win32NonClientEventHelper::forwardMouseMessage(hook_.window(), message, w_param, l_param);
                     handled = true;
@@ -844,7 +904,7 @@ namespace HandyWindow::Internal
             case WM_NCXBUTTONDOWN:
             case WM_NCXBUTTONUP:
             case WM_NCXBUTTONDBLCLK:
-                if (Win32NonClientEventHelper::isSystemButtonHit(w_param))
+                if (Win32NonClientEventHelper::isCaptionButtonHit(w_param))
                 {
                     Win32NonClientEventHelper::forwardMouseMessage(hook_.window(), message, w_param, l_param);
                     handled = true;
@@ -852,7 +912,7 @@ namespace HandyWindow::Internal
                 }
                 break;
             case WM_NCRBUTTONUP:
-                if (Win32NonClientEventHelper::isSystemButtonHit(w_param))
+                if (Win32NonClientEventHelper::isCaptionButtonHit(w_param))
                 {
                     Win32NonClientEventHelper::forwardMouseMessage(hook_.window(), message, w_param, l_param);
                     handled = true;
@@ -888,14 +948,14 @@ namespace HandyWindow::Internal
                 {
                     RECT rect{};
                     GetWindowRect(native_window, &rect);
-                    showNativeSystemMenu(QPoint(rect.left, rect.top + nativeTitleBarHeight()));
+                    showNativeSystemMenu(QPoint(rect.left, rect.top + nativeCaptionHeight()));
                     handled = true;
                     return 0;
                 }
                 break;
             case WM_NCDESTROY: {
                 const LRESULT result = hook_.callOriginal(message, w_param, l_param);
-                tracking_system_button_ = false;
+                tracking_caption_button_ = false;
                 style_window_ = nullptr;
                 original_style_ = 0;
                 hook_.uninstall();
@@ -918,22 +978,22 @@ namespace HandyWindow::Internal
         const QPoint logical_global_pos = nativeToLogicalGlobal(native_global_pos);
         const QPoint window_pos = itemDelegate()->mapFromGlobal(logical_global_pos);
         const HitTestResult item_hit = const_cast<Win32WindowContext *>(this)->hitTest(window_pos);
-        if (Win32NonClientEventHelper::isSystemButtonHit(toNativeHitTest(item_hit)) && hook_.window())
+        if (Win32NonClientEventHelper::isCaptionButtonHit(toNativeHitTest(item_hit)) && hook_.window())
         {
             RECT window_rect{};
             if (GetWindowRect(hook_.window(), &window_rect))
             {
-                const int system_button_resize_border = systemButtonResizeBorder();
+                const int caption_button_resize_border = captionButtonResizeBorder();
                 Qt::Edges button_edges;
-                if (native_global_pos.x() < window_rect.left + system_button_resize_border)
+                if (native_global_pos.x() < window_rect.left + caption_button_resize_border)
                 {
                     button_edges |= Qt::LeftEdge;
                 }
-                if (native_global_pos.x() >= window_rect.right - system_button_resize_border)
+                if (native_global_pos.x() >= window_rect.right - caption_button_resize_border)
                 {
                     button_edges |= Qt::RightEdge;
                 }
-                if (native_global_pos.y() < window_rect.top + system_button_resize_border)
+                if (native_global_pos.y() < window_rect.top + caption_button_resize_border)
                 {
                     button_edges |= Qt::TopEdge;
                 }
@@ -1078,13 +1138,13 @@ namespace HandyWindow::Internal
      * @brief 当前 DPI 下的逻辑标题栏高度。
      * @return 标题栏高度(逻辑像素)。
      */
-    int Win32WindowContext::titleBarHeight() const
+    int Win32WindowContext::captionHeight() const
     {
         if (!hook_.window())
         {
             return 30;
         }
-        const int native_size = nativeTitleBarHeight();
+        const int native_size = nativeCaptionHeight();
         return std::max(1, qRound(native_size / (window() ? window()->devicePixelRatio() : 1.0)));
     }
 
@@ -1092,7 +1152,7 @@ namespace HandyWindow::Internal
      * @brief 当前 DPI 下的原生标题栏高度。
      * @return 标题栏高度(原生像素)。
      */
-    int Win32WindowContext::nativeTitleBarHeight() const
+    int Win32WindowContext::nativeCaptionHeight() const
     {
         if (!hook_.window())
         {
@@ -1108,7 +1168,7 @@ namespace HandyWindow::Internal
      * @brief 系统按钮顶部用于触发窗口拉伸的边带宽度。
      * @return 边带宽度(原生像素)。
      */
-    int Win32WindowContext::systemButtonResizeBorder() const
+    int Win32WindowContext::captionButtonResizeBorder() const
     {
         if (!hook_.window())
         {

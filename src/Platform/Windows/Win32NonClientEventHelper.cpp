@@ -142,7 +142,7 @@ namespace HandyWindow::Internal::Win32NonClientEventHelper
      * @param hit_test NC 命中测试值。
      * @return 属于系统按钮返回 true,否则返回 false。
      */
-    bool isSystemButtonHit(WPARAM hit_test)
+    bool isCaptionButtonHit(WPARAM hit_test)
     {
         return hit_test == HTSYSMENU || hit_test == HTHELP || hit_test == HTMINBUTTON || hit_test == HTMAXBUTTON || hit_test == HTCLOSE;
     }

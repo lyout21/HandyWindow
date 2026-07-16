@@ -9,12 +9,12 @@
 
 namespace HandyWindow
 {
-    class StyleAgentPrivate;
+    class StyleMonitorPrivate;
 
     /**
      * @brief 提供系统主题、强调色、标题栏推荐高度等样式信息的代理类。
      */
-    class HANDY_WINDOW_CORE_EXPORT StyleAgent : public QObject
+    class HANDY_WINDOW_CORE_EXPORT StyleMonitor : public QObject
     {
         Q_OBJECT
 
@@ -32,14 +32,14 @@ namespace HandyWindow
          * @brief 构造样式代理对象。
          * @param parent Qt 父对象,用于自动内存回收。
          */
-        explicit StyleAgent(QObject *parent = nullptr);
+        explicit StyleMonitor(QObject *parent = nullptr);
 
         /**
          * @brief 析构样式代理对象。
          */
-        ~StyleAgent() override;
+        ~StyleMonitor() override;
 
-        HANDY_WINDOW_DISABLE_COPY(StyleAgent)
+        HANDY_WINDOW_DISABLE_COPY(StyleMonitor)
 
         /**
          * @brief 获取当前系统主题(明亮/暗色/高对比度等)。
@@ -57,7 +57,7 @@ namespace HandyWindow
          * @brief 获取当前系统推荐的标题栏高度(逻辑像素)。
          * @return 推荐的标题栏高度。
          */
-        int titleBarPreferredHeight() const;
+        int preferredCaptionHeight() const;
 
     signals:
         /**
@@ -76,9 +76,9 @@ namespace HandyWindow
          * @brief 系统推荐的标题栏高度变化时发出。
          * @param height 变化后的标题栏高度(逻辑像素)。
          */
-        void titleBarPreferredHeightChanged(int height);
+        void preferredCaptionHeightChanged(int height);
 
     private:
-        std::unique_ptr<StyleAgentPrivate> d_;
+        std::unique_ptr<StyleMonitorPrivate> d_;
     };
 }// namespace HandyWindow

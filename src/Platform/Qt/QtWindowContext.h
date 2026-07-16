@@ -1,6 +1,6 @@
 ﻿#pragma once
 
-#include "Core/AbstractWindowContext.h"
+#include "Core/WindowContext.h"
 
 #include "WindowMoveManipulator.h"
 #include "WindowResizeManipulator.h"
@@ -14,7 +14,7 @@ namespace HandyWindow::Internal
     /**
      * @brief 纯 Qt 实现的窗口上下文,用作各平台原生上下文的基类及无原生实现时的回退。
      */
-    class QtWindowContext : public AbstractWindowContext
+    class QtWindowContext : public WindowContext
     {
         Q_OBJECT
 
@@ -24,7 +24,7 @@ namespace HandyWindow::Internal
          * @param item_delegate 窗口项代理(取得所有权)。
          * @param parent Qt 父对象。
          */
-        explicit QtWindowContext(std::unique_ptr<WindowItemDelegate> item_delegate, QObject *parent = nullptr);
+        explicit QtWindowContext(std::unique_ptr<WindowDelegate> item_delegate, QObject *parent = nullptr);
 
         /**
          * @brief 析构,并触发平台层清理。
@@ -36,7 +36,7 @@ namespace HandyWindow::Internal
          * @brief 平台初始化:安装事件过滤器、按需启用无边框,并设置 Win11 Snap 桥接。
          * @return 初始化成功返回 true,失败返回 false。
          */
-        bool setupPlatform() override;
+        bool attachToPlatform() override;
 
         /**
          * @brief 平台清理:卸载事件过滤器并恢复原始窗口标志。

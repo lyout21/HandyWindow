@@ -31,7 +31,7 @@ namespace HandyWindow::Internal
      * @param item_delegate 窗口项代理(取得所有权)。
      * @param parent Qt 父对象。
      */
-    CocoaWindowContext::CocoaWindowContext(std::unique_ptr<WindowItemDelegate> item_delegate, QObject *parent)
+    CocoaWindowContext::CocoaWindowContext(std::unique_ptr<WindowDelegate> item_delegate, QObject *parent)
         : QtWindowContext(std::move(item_delegate), parent)
     {
     }
@@ -51,22 +51,22 @@ namespace HandyWindow::Internal
      */
     QVariant CocoaWindowContext::windowAttribute(const QString &key) const
     {
-        if (key == QStringLiteral("no-system-buttons"))
+        if (key == QStringLiteral("no-caption-buttons"))
         {
-            return no_system_buttons_;
+            return no_caption_buttons_;
         }
         if (key == QStringLiteral("blur-effect"))
         {
             return blur_effect_;
         }
-        if (key == QStringLiteral("system-button-offset"))
+        if (key == QStringLiteral("caption-button-offset"))
         {
             NSWindow *native_window = nativeWindow(window());
             NSButton *close_button = [native_window standardWindowButton:NSWindowCloseButton];
-            NSView *title_bar = close_button.superview;
-            return close_button && title_bar ? QPoint(qRound(NSMinX(close_button.frame)), qRound(NSHeight(title_bar.bounds) - NSMaxY(close_button.frame))) : QPoint();
+            NSView *caption_area = close_button.superview;
+            return close_button && caption_area ? QPoint(qRound(NSMinX(close_button.frame)), qRound(NSHeight(caption_area.bounds) - NSMaxY(close_button.frame))) : QPoint();
         }
-        if (key == QStringLiteral("title-bar-height"))
+        if (key == QStringLiteral("caption-height"))
         {
             NSWindow *native_window = nativeWindow(window());
             NSButton *close_button = [native_window standardWindowButton:NSWindowCloseButton];
@@ -88,13 +88,13 @@ namespace HandyWindow::Internal
         {
             return false;
         }
-        if (key == QStringLiteral("no-system-buttons") && value.canConvert<bool>())
+        if (key == QStringLiteral("no-caption-buttons") && value.canConvert<bool>())
         {
-            const bool old_value = no_system_buttons_;
-            no_system_buttons_ = value.toBool();
-            if (!applySystemButtonVisibility())
+            const bool old_value = no_caption_buttons_;
+            no_caption_buttons_ = value.toBool();
+            if (!applyCaptionButtonVisibility())
             {
-                no_system_buttons_ = old_value;
+                no_caption_buttons_ = old_value;
                 return false;
             }
             return true;
@@ -113,7 +113,7 @@ namespace HandyWindow::Internal
             blur_effect_ = effect;
             return true;
         }
-        if (key == QStringLiteral("system-button-offset") && value.canConvert<QPoint>())
+        if (key == QStringLiteral("caption-button-offset") && value.canConvert<QPoint>())
         {
             NSButton *close_button = [native_window standardWindowButton:NSWindowCloseButton];
             NSButton *minimize_button = [native_window standardWindowButton:NSWindowMiniaturizeButton];
@@ -122,11 +122,11 @@ namespace HandyWindow::Internal
             {
                 return false;
             }
-            system_button_offset_ = value.toPoint();
-            system_button_offset_set_ = true;
-            if (!applySystemButtonOffset())
+            caption_button_offset_ = value.toPoint();
+            caption_button_offset_set_ = true;
+            if (!applyCaptionButtonOffset())
             {
-                system_button_offset_set_ = false;
+                caption_button_offset_set_ = false;
                 return false;
             }
             return true;
@@ -138,9 +138,9 @@ namespace HandyWindow::Internal
      * @brief 在父类初始化之上配置 NSWindow 的标题栏与全尺寸内容视图。
      * @return 初始化成功返回 true,失败返回 false。
      */
-    bool CocoaWindowContext::setupPlatform()
+    bool CocoaWindowContext::attachToPlatform()
     {
-        if (!QtWindowContext::setupPlatform())
+        if (!QtWindowContext::attachToPlatform())
         {
             return false;
         }
@@ -228,11 +228,11 @@ namespace HandyWindow::Internal
         for (NSUInteger index = 0; index < 3; ++index)
         {
             NSButton *button = [native_window standardWindowButton:static_cast<NSWindowButton>(NSWindowCloseButton + index)];
-            original_system_button_hidden_[index] = button ? button.hidden : false;
+            original_caption_button_hidden_[index] = button ? button.hidden : false;
             if (button)
             {
                 const NSRect frame = button.frame;
-                original_system_button_frames_[index] = QRectF(NSMinX(frame), NSMinY(frame), NSWidth(frame), NSHeight(frame));
+                original_caption_button_frames_[index] = QRectF(NSMinX(frame), NSMinY(frame), NSWidth(frame), NSHeight(frame));
             }
         }
         native_state_saved_ = true;
@@ -264,8 +264,8 @@ namespace HandyWindow::Internal
             for (NSUInteger index = 0; index < 3; ++index)
             {
                 NSButton *button = [native_window standardWindowButton:static_cast<NSWindowButton>(NSWindowCloseButton + index)];
-                button.hidden = original_system_button_hidden_[index];
-                const QRectF frame = original_system_button_frames_[index];
+                button.hidden = original_caption_button_hidden_[index];
+                const QRectF frame = original_caption_button_frames_[index];
                 button.frame = NSMakeRect(frame.x(), frame.y(), frame.width(), frame.height());
             }
         }
@@ -293,8 +293,8 @@ namespace HandyWindow::Internal
         native_window.titleVisibility = full_screen ? NSWindowTitleVisible : NSWindowTitleHidden;
         if (!full_screen)
         {
-            applySystemButtonVisibility();
-            applySystemButtonOffset();
+            applyCaptionButtonVisibility();
+            applyCaptionButtonOffset();
         }
         if (!blur_effect_.isEmpty())
         {
@@ -303,10 +303,10 @@ namespace HandyWindow::Internal
     }
 
     /**
-     * @brief 根据 no_system_buttons_ 隐藏或显示三枚原生系统按钮。
+     * @brief 根据 no_caption_buttons_ 隐藏或显示三枚原生系统按钮。
      * @return 应用成功返回 true,失败或目标窗口缺失返回 false。
      */
-    bool CocoaWindowContext::applySystemButtonVisibility()
+    bool CocoaWindowContext::applyCaptionButtonVisibility()
     {
         NSWindow *native_window = nativeWindow(window());
         if (!native_window)
@@ -315,7 +315,7 @@ namespace HandyWindow::Internal
         }
         for (NSWindowButton button = NSWindowCloseButton; button <= NSWindowZoomButton; button = static_cast<NSWindowButton>(button + 1))
         {
-            [native_window standardWindowButton:button].hidden = no_system_buttons_;
+            [native_window standardWindowButton:button].hidden = no_caption_buttons_;
         }
         return true;
     }
@@ -324,9 +324,9 @@ namespace HandyWindow::Internal
      * @brief 应用自定义的系统按钮偏移位置。
      * @return 应用成功返回 true,失败返回 false。
      */
-    bool CocoaWindowContext::applySystemButtonOffset()
+    bool CocoaWindowContext::applyCaptionButtonOffset()
     {
-        if (!system_button_offset_set_)
+        if (!caption_button_offset_set_)
         {
             return true;
         }
@@ -334,8 +334,8 @@ namespace HandyWindow::Internal
         NSButton *close_button = [native_window standardWindowButton:NSWindowCloseButton];
         NSButton *minimize_button = [native_window standardWindowButton:NSWindowMiniaturizeButton];
         NSButton *zoom_button = [native_window standardWindowButton:NSWindowZoomButton];
-        NSView *title_bar = close_button.superview;
-        if (!close_button || !minimize_button || !zoom_button || !title_bar)
+        NSView *caption_area = close_button.superview;
+        if (!close_button || !minimize_button || !zoom_button || !caption_area)
         {
             return false;
         }
@@ -346,8 +346,8 @@ namespace HandyWindow::Internal
             NSButton *button = index == 0 ? close_button : index == 1 ? minimize_button
                                                                       : zoom_button;
             NSRect frame = button.frame;
-            frame.origin.x = system_button_offset_.x() + spacing * index;
-            frame.origin.y = NSHeight(title_bar.bounds) - system_button_offset_.y() - NSHeight(frame);
+            frame.origin.x = caption_button_offset_.x() + spacing * index;
+            frame.origin.y = NSHeight(caption_area.bounds) - caption_button_offset_.y() - NSHeight(frame);
             button.frame = frame;
         }
         return true;

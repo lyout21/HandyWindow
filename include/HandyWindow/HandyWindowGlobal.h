@@ -28,19 +28,19 @@
     ClassName(const ClassName &) = delete;       \
     ClassName &operator=(const ClassName &) = delete;
 
-namespace HandyWindow::Attribute
+namespace HandyWindow::WindowAttribute
 {
     inline constexpr auto kDarkMode = "dark-mode";
     inline constexpr auto kBorderThickness = "border-thickness";
-    inline constexpr auto kTitleBarHeight = "title-bar-height";
+    inline constexpr auto kCaptionHeight = "caption-height";
     inline constexpr auto kMica = "mica";
     inline constexpr auto kMicaAlt = "mica-alt";
     inline constexpr auto kAcrylicMaterial = "acrylic-material";
     inline constexpr auto kDwmBlur = "dwm-blur";
     inline constexpr auto kExtraMargins = "extra-margins";
-    inline constexpr auto kNoSystemButtons = "no-system-buttons";
+    inline constexpr auto kNoCaptionButtons = "no-caption-buttons";
     inline constexpr auto kBlurEffect = "blur-effect";
-    inline constexpr auto kSystemButtonOffset = "system-button-offset";
+    inline constexpr auto kCaptionButtonOffset = "caption-button-offset";
     inline constexpr auto kWindowSystem = "window-system";
     inline constexpr auto kManualPositionFallback = "manual-position-fallback";
-}// namespace HandyWindow::Attribute
+}// namespace HandyWindow::WindowAttribute

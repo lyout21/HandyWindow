@@ -2,7 +2,7 @@
 
 #include "Core/QtCompat.h"
 #include "Core/SystemWindowHelper.h"
-#include "Core/WindowItemDelegate.h"
+#include "Core/WindowDelegate.h"
 
 #ifdef Q_OS_WIN
     #include "Platform/Windows/Win11SnapLayoutBridge.h"
@@ -22,8 +22,8 @@ namespace HandyWindow::Internal
      * @param item_delegate 窗口项代理(取得所有权)。
      * @param parent Qt 父对象。
      */
-    QtWindowContext::QtWindowContext(std::unique_ptr<WindowItemDelegate> item_delegate, QObject *parent)
-        : AbstractWindowContext(std::move(item_delegate), parent)
+    QtWindowContext::QtWindowContext(std::unique_ptr<WindowDelegate> item_delegate, QObject *parent)
+        : WindowContext(std::move(item_delegate), parent)
     {
     }
 
@@ -39,7 +39,7 @@ namespace HandyWindow::Internal
      * @brief 平台初始化:安装事件过滤器、按需启用无边框,并设置 Win11 Snap 桥接。
      * @return 初始化成功返回 true,失败返回 false。
      */
-    bool QtWindowContext::setupPlatform()
+    bool QtWindowContext::attachToPlatform()
     {
         if (!window() || !hostObject())
         {
@@ -122,7 +122,7 @@ namespace HandyWindow::Internal
         }
         if (!window() || !belongsToHost(watched))
         {
-            return AbstractWindowContext::eventFilter(watched, event);
+            return WindowContext::eventFilter(watched, event);
         }
 
         switch (event->type())
@@ -279,7 +279,7 @@ namespace HandyWindow::Internal
             default:
                 break;
         }
-        return AbstractWindowContext::eventFilter(watched, event);
+        return WindowContext::eventFilter(watched, event);
     }
 
     /**

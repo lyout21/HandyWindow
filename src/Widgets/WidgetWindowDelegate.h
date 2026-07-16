@@ -1,6 +1,6 @@
 ﻿#pragma once
 
-#include "Core/WindowItemDelegate.h"
+#include "Core/WindowDelegate.h"
 
 #include <HandyWindow/HandyWindowGlobal.h>
 
@@ -11,16 +11,16 @@ class QWidget;
 namespace HandyWindow::Internal
 {
     /**
-     * @brief WindowItemDelegate 的 QWidget 实现,适配 QWidget 体系的命中测试与几何查询。
+     * @brief WindowDelegate 的 QWidget 实现,适配 QWidget 体系的命中测试与几何查询。
      */
-    class HANDY_WINDOW_EXPORT WidgetItemDelegate final : public WindowItemDelegate
+    class HANDY_WINDOW_EXPORT WidgetWindowDelegate final : public WindowDelegate
     {
     public:
         /**
          * @brief 使用宿主 QWidget 构造代理。
          * @param host_widget 宿主 QWidget,后续所有查询都基于该控件展开。
          */
-        explicit WidgetItemDelegate(QWidget *host_widget);
+        explicit WidgetWindowDelegate(QWidget *host_widget);
 
         /**
          * @brief 返回宿主 QWidget。

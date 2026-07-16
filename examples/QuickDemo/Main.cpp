@@ -1,4 +1,4 @@
-﻿#include <HandyWindow/QuickWindowAgent.h>
+﻿#include <HandyWindow/QuickWindowShell.h>
 
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
@@ -6,7 +6,7 @@
 #include <qqml.h>
 
 /**
- * @brief Quick 示例的入口,注册 WindowAgent 类型并加载 Main.qml。
+ * @brief Quick 示例的入口,注册 WindowShell 类型并加载 Main.qml。
  */
 int main(int argc, char *argv[])
 {
@@ -21,7 +21,7 @@ int main(int argc, char *argv[])
 // #endif
     QGuiApplication application(argc, argv);
     // QQuickWindow::setDefaultAlphaBuffer(true);
-    qmlRegisterType<HandyWindow::QuickWindowAgent>("HandyWindow", 1, 0, "WindowAgent");
+    qmlRegisterType<HandyWindow::QuickWindowShell>("HandyWindow", 1, 0, "WindowShell");
     QQmlApplicationEngine engine;
     engine.load(QUrl(QStringLiteral("qrc:/Main.qml")));
     return engine.rootObjects().isEmpty() ? 1 : application.exec();

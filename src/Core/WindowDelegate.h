@@ -12,13 +12,13 @@ namespace HandyWindow::Internal
     /**
      * @brief 抽象出 QWidget / QQuickWindow 之间的差异,供窗口上下文以统一接口访问宿主对象。
      */
-    class WindowItemDelegate
+    class WindowDelegate
     {
     public:
         /**
          * @brief 虚析构,默认实现。
          */
-        virtual ~WindowItemDelegate() = default;
+        virtual ~WindowDelegate() = default;
 
         /**
          * @brief 返回宿主对象指针(QWidget 或 QQuickWindow)。

@@ -1,15 +1,17 @@
 set(HANDY_WINDOW_CORE_SOURCES
-    ${PROJECT_SOURCE_DIR}/include/HandyWindow/StyleAgent.h
-    Core/AbstractWindowContext.cpp
-    Core/AbstractWindowContext.h
+    ${PROJECT_SOURCE_DIR}/include/HandyWindow/StyleMonitor.h
+    Core/WindowContext.cpp
+    Core/WindowContext.h
     Core/HitTestResult.h
     Core/QtCompat.h
-    Core/StyleAgent.cpp
+    Core/StyleDetection.cpp
+    Core/StyleDetection.h
+    Core/StyleMonitor.cpp
     Core/SystemWindowHelper.cpp
     Core/SystemWindowHelper.h
     Core/WindowContextFactory.cpp
     Core/WindowContextFactory.h
-    Core/WindowItemDelegate.h
+    Core/WindowDelegate.h
     Platform/Qt/QtWindowContext.cpp
     Platform/Qt/QtWindowContext.h
     Platform/Qt/WindowMoveManipulator.cpp
@@ -47,7 +49,14 @@ if(APPLE)
 endif()
 
 if(UNIX AND NOT APPLE)
+    if(QT_VERSION_MAJOR EQUAL 6)
+        find_package(Qt6 CONFIG REQUIRED COMPONENTS GuiPrivate)
+    endif()
     list(APPEND HANDY_WINDOW_CORE_SOURCES
+        Platform/Linux/LinuxPlatformApi.cpp
+        Platform/Linux/LinuxPlatformApi.h
+        Platform/Linux/LinuxSystemMenu.cpp
+        Platform/Linux/LinuxSystemMenu.h
         Platform/Linux/LinuxWindowContext.cpp
         Platform/Linux/LinuxWindowContext.h
     )
@@ -73,15 +82,18 @@ target_include_directories(HandyWindowCore
     PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
 )
 target_link_libraries(HandyWindowCore PUBLIC Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui)
+if(UNIX AND NOT APPLE AND QT_VERSION_MAJOR EQUAL 6)
+    target_link_libraries(HandyWindowCore PRIVATE Qt6::GuiPrivate)
+endif()
 if(WIN32)
     target_link_libraries(HandyWindowCore PRIVATE dwmapi user32)
 endif()
 
 add_library(HandyWindowWidgets ${HANDY_WINDOW_LIBRARY_TYPE}
-    ${PROJECT_SOURCE_DIR}/include/HandyWindow/FramelessWindowAgent.h
-    Widgets/FramelessWindowAgent.cpp
-    Widgets/WidgetItemDelegate.cpp
-    Widgets/WidgetItemDelegate.h
+    ${PROJECT_SOURCE_DIR}/include/HandyWindow/WidgetWindowShell.h
+    Widgets/WidgetWindowShell.cpp
+    Widgets/WidgetWindowDelegate.cpp
+    Widgets/WidgetWindowDelegate.h
 )
 add_library(HandyWindow::Widgets ALIAS HandyWindowWidgets)
 set_target_properties(HandyWindowWidgets PROPERTIES EXPORT_NAME Widgets OUTPUT_NAME HandyWindowWidgets)
@@ -99,10 +111,10 @@ target_link_libraries(HandyWindowWidgets PUBLIC HandyWindowCore Qt${QT_VERSION_M
 
 if(HANDY_WINDOW_BUILD_QUICK)
     add_library(HandyWindowQuick ${HANDY_WINDOW_LIBRARY_TYPE}
-        ${PROJECT_SOURCE_DIR}/include/HandyWindow/QuickWindowAgent.h
-        Quick/QuickItemDelegate.cpp
-        Quick/QuickItemDelegate.h
-        Quick/QuickWindowAgent.cpp
+        ${PROJECT_SOURCE_DIR}/include/HandyWindow/QuickWindowShell.h
+        Quick/QuickWindowDelegate.cpp
+        Quick/QuickWindowDelegate.h
+        Quick/QuickWindowShell.cpp
     )
     add_library(HandyWindow::Quick ALIAS HandyWindowQuick)
     set_target_properties(HandyWindowQuick PROPERTIES EXPORT_NAME Quick OUTPUT_NAME HandyWindowQuick)

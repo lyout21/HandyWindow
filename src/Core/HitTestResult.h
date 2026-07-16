@@ -21,10 +21,10 @@ namespace HandyWindow::Internal
         BottomRight,
     };
 
-    enum class SystemButton
+    enum class CaptionButton
     {
         Unknown,
-        WindowIcon,
+        Icon,
         Help,
         Minimize,
         Maximize,

@@ -1,6 +1,6 @@
 ﻿#include "WindowContextFactory.h"
 
-#include "WindowItemDelegate.h"
+#include "WindowDelegate.h"
 
 #if defined(Q_OS_WIN) && defined(HANDY_WINDOW_ENABLE_WIN32_CONTEXT)
     #include "Platform/Windows/Win32WindowContext.h"
@@ -19,7 +19,7 @@ namespace HandyWindow::Internal
      * @param item_delegate 与宿主对象交互的窗口项代理(取得所有权)。
      * @return 新建的上下文,平台不支持时返回 nullptr。
      */
-    std::unique_ptr<AbstractWindowContext> createWindowContext(std::unique_ptr<WindowItemDelegate> item_delegate)
+    std::unique_ptr<WindowContext> createWindowContext(std::unique_ptr<WindowDelegate> item_delegate)
     {
 #if defined(Q_OS_WIN) && defined(HANDY_WINDOW_ENABLE_WIN32_CONTEXT)
         return std::make_unique<Win32WindowContext>(std::move(item_delegate));

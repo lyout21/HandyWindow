@@ -1,6 +1,6 @@
-﻿#include "AbstractWindowContext.h"
+﻿#include "WindowContext.h"
 
-#include "WindowItemDelegate.h"
+#include "WindowDelegate.h"
 
 #include <QGuiApplication>
 #include <QLoggingCategory>
@@ -15,7 +15,7 @@ namespace HandyWindow::Internal
      * @param item_delegate 与宿主对象交互的窗口项代理(取得所有权)。
      * @param parent Qt 父对象。
      */
-    AbstractWindowContext::AbstractWindowContext(std::unique_ptr<WindowItemDelegate> item_delegate, QObject *parent)
+    WindowContext::WindowContext(std::unique_ptr<WindowDelegate> item_delegate, QObject *parent)
         : QObject(parent)
         , item_delegate_(std::move(item_delegate))
     {
@@ -24,7 +24,7 @@ namespace HandyWindow::Internal
     /**
      * @brief 析构,并触发平台层清理。
      */
-    AbstractWindowContext::~AbstractWindowContext()
+    WindowContext::~WindowContext()
     {
         teardownPlatform();
     }
@@ -34,7 +34,7 @@ namespace HandyWindow::Internal
      * @param window 待绑定的 QWindow。
      * @return 初始化成功返回 true,失败返回 false。
      */
-    bool AbstractWindowContext::setup(QWindow *window)
+    bool WindowContext::attachTo(QWindow *window)
     {
         if (!window || is_ready_ || !item_delegate_)
         {
@@ -42,7 +42,7 @@ namespace HandyWindow::Internal
         }
 
         window_ = window;
-        if (!setupPlatform())
+        if (!attachToPlatform())
         {
             window_.clear();
             return false;
@@ -54,9 +54,9 @@ namespace HandyWindow::Internal
             teardownPlatform();
             is_ready_ = false;
             window_.clear();
-            title_bar_.clear();
-            system_buttons_.clear();
-            hit_test_visible_items_.clear();
+            caption_area_.clear();
+            caption_buttons_.clear();
+            caption_interactive_items_.clear();
         });
         return true;
     }
@@ -65,7 +65,7 @@ namespace HandyWindow::Internal
      * @brief 判断上下文是否已成功初始化。
      * @return 可用返回 true,否则返回 false。
      */
-    bool AbstractWindowContext::isReady() const
+    bool WindowContext::isAttached() const
     {
         return is_ready_ && hostObject();
     }
@@ -74,7 +74,7 @@ namespace HandyWindow::Internal
      * @brief 获取当前绑定的 QWindow。
      * @return QWindow 指针,未绑定返回 nullptr。
      */
-    QWindow *AbstractWindowContext::window() const
+    QWindow *WindowContext::window() const
     {
         return window_;
     }
@@ -83,7 +83,7 @@ namespace HandyWindow::Internal
      * @brief 获取宿主对象(QWidget 或 QQuickWindow)。
      * @return 宿主对象指针,未设置返回 nullptr。
      */
-    QObject *AbstractWindowContext::hostObject() const
+    QObject *WindowContext::hostObject() const
     {
         return item_delegate_ ? item_delegate_->hostObject() : nullptr;
     }
@@ -92,9 +92,9 @@ namespace HandyWindow::Internal
      * @brief 获取当前标题栏对象。
      * @return 标题栏对象指针,未设置返回 nullptr。
      */
-    QObject *AbstractWindowContext::titleBar() const
+    QObject *WindowContext::captionArea() const
     {
-        return title_bar_;
+        return caption_area_;
     }
 
     /**
@@ -102,21 +102,21 @@ namespace HandyWindow::Internal
      * @param item 新的标题栏对象,传入 nullptr 表示清除。
      * @return 设置成功返回 true,失败返回 false。
      */
-    bool AbstractWindowContext::setTitleBar(QObject *item)
+    bool WindowContext::setCaptionArea(QObject *item)
     {
         if (item && !acceptsItem(item))
         {
             qCWarning(lcHandyWindowContext) << "Rejected a title bar from another window";
             return false;
         }
-        if (title_bar_ == item)
+        if (caption_area_ == item)
         {
             return true;
         }
 
-        title_bar_ = item;
-        system_buttons_.clear();
-        hit_test_visible_items_.clear();
+        caption_area_ = item;
+        caption_buttons_.clear();
+        caption_interactive_items_.clear();
         return true;
     }
 
@@ -125,9 +125,9 @@ namespace HandyWindow::Internal
      * @param button 系统按钮类型。
      * @return 关联对象指针,未设置返回 nullptr。
      */
-    QObject *AbstractWindowContext::systemButton(SystemButton button) const
+    QObject *WindowContext::captionButton(CaptionButton button) const
     {
-        return system_buttons_.value(button);
+        return caption_buttons_.value(button);
     }
 
     /**
@@ -136,19 +136,19 @@ namespace HandyWindow::Internal
      * @param item 新的关联对象,传入 nullptr 表示移除。
      * @return 设置成功返回 true,失败返回 false。
      */
-    bool AbstractWindowContext::setSystemButton(SystemButton button, QObject *item)
+    bool WindowContext::setCaptionButton(CaptionButton button, QObject *item)
     {
-        if (button == SystemButton::Unknown || (item && !acceptsItem(item)))
+        if (button == CaptionButton::Unknown || (item && !acceptsItem(item)))
         {
             return false;
         }
         if (item)
         {
-            system_buttons_.insert(button, item);
+            caption_buttons_.insert(button, item);
         }
         else
         {
-            system_buttons_.remove(button);
+            caption_buttons_.remove(button);
         }
         return true;
     }
@@ -158,13 +158,13 @@ namespace HandyWindow::Internal
      * @param item 待查询对象。
      * @return 已注册为命中可见返回 true,否则返回 false。
      */
-    bool AbstractWindowContext::isHitTestVisible(const QObject *item) const
+    bool WindowContext::isCaptionInteractive(const QObject *item) const
     {
         if (!item)
         {
             return false;
         }
-        for (const auto &registered_item: hit_test_visible_items_)
+        for (const auto &registered_item: caption_interactive_items_)
         {
             if (registered_item == item)
             {
@@ -180,25 +180,25 @@ namespace HandyWindow::Internal
      * @param visible true 注册,false 取消注册。
      * @return 设置成功返回 true,失败返回 false。
      */
-    bool AbstractWindowContext::setHitTestVisible(QObject *item, bool visible)
+    bool WindowContext::setCaptionInteractive(QObject *item, bool visible)
     {
         if (!item || !acceptsItem(item))
         {
             return false;
         }
 
-        const bool registered = isHitTestVisible(item);
+        const bool registered = isCaptionInteractive(item);
         if (visible && !registered)
         {
-            hit_test_visible_items_.append(item);
+            caption_interactive_items_.append(item);
         }
         else if (!visible && registered)
         {
-            for (auto iterator = hit_test_visible_items_.begin(); iterator != hit_test_visible_items_.end();)
+            for (auto iterator = caption_interactive_items_.begin(); iterator != caption_interactive_items_.end();)
             {
                 if (*iterator == item)
                 {
-                    iterator = hit_test_visible_items_.erase(iterator);
+                    iterator = caption_interactive_items_.erase(iterator);
                 }
                 else
                 {
@@ -214,32 +214,32 @@ namespace HandyWindow::Internal
      * @param window_pos 待测试位置(窗口逻辑坐标)。
      * @return 命中区域枚举。
      */
-    HitTestResult AbstractWindowContext::hitTest(const QPoint &window_pos)
+    HitTestResult WindowContext::hitTest(const QPoint &window_pos)
     {
         removeDeadItems();
 
         const struct
         {
-            SystemButton button;
+            CaptionButton button;
             HitTestResult result;
         } button_results[] = {
-                {SystemButton::WindowIcon, HitTestResult::SystemMenu},
-                {SystemButton::Help, HitTestResult::HelpButton},
-                {SystemButton::Minimize, HitTestResult::MinimizeButton},
-                {SystemButton::Maximize, HitTestResult::MaximizeButton},
-                {SystemButton::Close, HitTestResult::CloseButton},
+                {CaptionButton::Icon, HitTestResult::SystemMenu},
+                {CaptionButton::Help, HitTestResult::HelpButton},
+                {CaptionButton::Minimize, HitTestResult::MinimizeButton},
+                {CaptionButton::Maximize, HitTestResult::MaximizeButton},
+                {CaptionButton::Close, HitTestResult::CloseButton},
         };
 
         for (const auto &entry: button_results)
         {
-            QObject *button = system_buttons_.value(entry.button);
+            QObject *button = caption_buttons_.value(entry.button);
             if (contains(button, window_pos))
             {
                 return entry.result;
             }
         }
 
-        for (const auto &item: hit_test_visible_items_)
+        for (const auto &item: caption_interactive_items_)
         {
             if (contains(item, window_pos))
             {
@@ -247,7 +247,7 @@ namespace HandyWindow::Internal
             }
         }
 
-        if (contains(title_bar_, window_pos))
+        if (contains(caption_area_, window_pos))
         {
             return HitTestResult::Caption;
         }
@@ -260,7 +260,7 @@ namespace HandyWindow::Internal
      * @param border_thickness 边缘检测厚度(逻辑像素)。
      * @return 可拉伸的边缘组合,若不在拉伸区域返回空。
      */
-    Qt::Edges AbstractWindowContext::resizeEdgesAt(const QPoint &window_pos, int border_thickness) const
+    Qt::Edges WindowContext::resizeEdgesAt(const QPoint &window_pos, int border_thickness) const
     {
         if (!window_ || window_->windowState() == Qt::WindowMaximized || window_->windowState() == Qt::WindowFullScreen)
         {
@@ -305,7 +305,7 @@ namespace HandyWindow::Internal
      * @param edges 需要判断的边缘组合。
      * @return 允许返回 true,否则返回 false。
      */
-    bool AbstractWindowContext::canResize(Qt::Edges edges) const
+    bool WindowContext::canResize(Qt::Edges edges) const
     {
         if (!window_)
         {
@@ -322,7 +322,7 @@ namespace HandyWindow::Internal
      * @brief 判断窗口当前是否允许最大化。
      * @return 允许返回 true,否则返回 false。
      */
-    bool AbstractWindowContext::canMaximize() const
+    bool WindowContext::canMaximize() const
     {
         if (!window_ || window_->windowState() == Qt::WindowFullScreen)
         {
@@ -336,7 +336,7 @@ namespace HandyWindow::Internal
      * @param key 属性键名。
      * @return 缓存的属性值,未命中返回无效 QVariant。
      */
-    QVariant AbstractWindowContext::windowAttribute(const QString &key) const
+    QVariant WindowContext::windowAttribute(const QString &key) const
     {
         return attributes_.value(key);
     }
@@ -347,7 +347,7 @@ namespace HandyWindow::Internal
      * @param value 属性值。
      * @return 默认始终返回 false。
      */
-    bool AbstractWindowContext::setWindowAttribute(const QString &key, const QVariant &value)
+    bool WindowContext::setWindowAttribute(const QString &key, const QVariant &value)
     {
         Q_UNUSED(key)
         Q_UNUSED(value)
@@ -358,7 +358,7 @@ namespace HandyWindow::Internal
      * @brief 显示系统菜单的默认实现,由派生类按平台覆盖。
      * @param global_pos 菜单弹出位置(屏幕全局坐标)。
      */
-    void AbstractWindowContext::showSystemMenu(const QPoint &global_pos)
+    void WindowContext::showSystemMenu(const QPoint &global_pos)
     {
         Q_UNUSED(global_pos)
     }
@@ -366,7 +366,7 @@ namespace HandyWindow::Internal
     /**
      * @brief 将窗口居中显示在所在屏幕。
      */
-    void AbstractWindowContext::centralize()
+    void WindowContext::centerOnScreen()
     {
         if (!window_)
         {
@@ -388,7 +388,7 @@ namespace HandyWindow::Internal
     /**
      * @brief 将窗口提升为前台并请求激活。
      */
-    void AbstractWindowContext::raiseWindow()
+    void WindowContext::activateWindow()
     {
         if (!window_)
         {
@@ -407,7 +407,7 @@ namespace HandyWindow::Internal
      * @brief 平台初始化钩子的默认实现,直接返回成功。
      * @return 始终返回 true。
      */
-    bool AbstractWindowContext::setupPlatform()
+    bool WindowContext::attachToPlatform()
     {
         return true;
     }
@@ -415,7 +415,7 @@ namespace HandyWindow::Internal
     /**
      * @brief 平台清理钩子的默认实现,空操作。
      */
-    void AbstractWindowContext::teardownPlatform()
+    void WindowContext::teardownPlatform()
     {
     }
 
@@ -423,7 +423,7 @@ namespace HandyWindow::Internal
      * @brief 获取窗口项代理的原始指针。
      * @return 代理指针,可能为 nullptr。
      */
-    WindowItemDelegate *AbstractWindowContext::itemDelegate() const
+    WindowDelegate *WindowContext::itemDelegate() const
     {
         return item_delegate_.get();
     }
@@ -432,7 +432,7 @@ namespace HandyWindow::Internal
      * @brief 从代理刷新当前关联的 QWindow。
      * @return 仍有有效窗口返回 true,否则返回 false。
      */
-    bool AbstractWindowContext::refreshWindow()
+    bool WindowContext::refreshWindow()
     {
         if (!item_delegate_)
         {
@@ -453,7 +453,7 @@ namespace HandyWindow::Internal
      * @param key 属性键名。
      * @param value 属性值。
      */
-    void AbstractWindowContext::setCachedAttribute(const QString &key, const QVariant &value)
+    void WindowContext::setCachedAttribute(const QString &key, const QVariant &value)
     {
         attributes_.insert(key, value);
     }
@@ -463,7 +463,7 @@ namespace HandyWindow::Internal
      * @param item 待判断对象。
      * @return 属于当前窗口返回 true,否则返回 false。
      */
-    bool AbstractWindowContext::acceptsItem(const QObject *item) const
+    bool WindowContext::acceptsItem(const QObject *item) const
     {
         return item_delegate_ && window_ && item_delegate_->belongsToWindow(item, window_);
     }
@@ -474,32 +474,32 @@ namespace HandyWindow::Internal
      * @param window_pos 窗口坐标。
      * @return 命中返回 true,否则返回 false。
      */
-    bool AbstractWindowContext::contains(const QObject *item, const QPoint &window_pos) const
+    bool WindowContext::contains(const QObject *item, const QPoint &window_pos) const
     {
-        return item && item_delegate_->isVisible(item) && item_delegate_->isEnabled(item) && item_delegate_->geometryInWindow(item).contains(window_pos);
+        return item && acceptsItem(item) && item_delegate_->isVisible(item) && item_delegate_->isEnabled(item) && item_delegate_->geometryInWindow(item).contains(window_pos);
     }
 
     /**
      * @brief 清理已被释放的弱引用对象。
      */
-    void AbstractWindowContext::removeDeadItems()
+    void WindowContext::removeDeadItems()
     {
-        for (auto iterator = system_buttons_.begin(); iterator != system_buttons_.end();)
+        for (auto iterator = caption_buttons_.begin(); iterator != caption_buttons_.end();)
         {
             if (iterator.value().isNull())
             {
-                iterator = system_buttons_.erase(iterator);
+                iterator = caption_buttons_.erase(iterator);
             }
             else
             {
                 ++iterator;
             }
         }
-        for (auto iterator = hit_test_visible_items_.begin(); iterator != hit_test_visible_items_.end();)
+        for (auto iterator = caption_interactive_items_.begin(); iterator != caption_interactive_items_.end();)
         {
             if (iterator->isNull())
             {
-                iterator = hit_test_visible_items_.erase(iterator);
+                iterator = caption_interactive_items_.erase(iterator);
             }
             else
             {

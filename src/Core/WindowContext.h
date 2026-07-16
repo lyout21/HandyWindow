@@ -14,12 +14,12 @@
 
 namespace HandyWindow::Internal
 {
-    class WindowItemDelegate;
+    class WindowDelegate;
 
     /**
      * @brief 平台无关的窗口上下文抽象基类,管理标题栏、系统按钮、命中测试与属性缓存。
      */
-    class HANDY_WINDOW_CORE_EXPORT AbstractWindowContext : public QObject
+    class HANDY_WINDOW_CORE_EXPORT WindowContext : public QObject
     {
         Q_OBJECT
 
@@ -29,25 +29,25 @@ namespace HandyWindow::Internal
          * @param item_delegate 与宿主对象交互的窗口项代理(取得所有权)。
          * @param parent Qt 父对象。
          */
-        explicit AbstractWindowContext(std::unique_ptr<WindowItemDelegate> item_delegate, QObject *parent = nullptr);
+        explicit WindowContext(std::unique_ptr<WindowDelegate> item_delegate, QObject *parent = nullptr);
 
         /**
          * @brief 析构,并触发平台层清理。
          */
-        ~AbstractWindowContext() override;
+        ~WindowContext() override;
 
         /**
          * @brief 将上下文绑定到指定 QWindow,执行平台初始化。
          * @param window 待绑定的 QWindow。
          * @return 初始化成功返回 true,失败返回 false。
          */
-        virtual bool setup(QWindow *window);
+        virtual bool attachTo(QWindow *window);
 
         /**
          * @brief 判断上下文是否已成功初始化。
          * @return 可用返回 true,否则返回 false。
          */
-        bool isReady() const;
+        bool isAttached() const;
 
         /**
          * @brief 获取当前绑定的 QWindow。
@@ -65,21 +65,21 @@ namespace HandyWindow::Internal
          * @brief 获取当前标题栏对象。
          * @return 标题栏对象指针,未设置返回 nullptr。
          */
-        QObject *titleBar() const;
+        QObject *captionArea() const;
 
         /**
          * @brief 设置标题栏对象,同时清空已注册的系统按钮和可命中项。
          * @param item 新的标题栏对象,传入 nullptr 表示清除。
          * @return 设置成功返回 true,失败返回 false。
          */
-        bool setTitleBar(QObject *item);
+        bool setCaptionArea(QObject *item);
 
         /**
          * @brief 获取指定系统按钮关联的对象。
          * @param button 系统按钮类型。
          * @return 关联对象指针,未设置返回 nullptr。
          */
-        QObject *systemButton(SystemButton button) const;
+        QObject *captionButton(CaptionButton button) const;
 
         /**
          * @brief 设置或移除系统按钮关联对象。
@@ -87,14 +87,14 @@ namespace HandyWindow::Internal
          * @param item 新的关联对象,传入 nullptr 表示移除。
          * @return 设置成功返回 true,失败返回 false。
          */
-        bool setSystemButton(SystemButton button, QObject *item);
+        bool setCaptionButton(CaptionButton button, QObject *item);
 
         /**
          * @brief 判断指定对象是否被标记为命中测试可见。
          * @param item 待查询对象。
          * @return 已注册为命中可见返回 true,否则返回 false。
          */
-        bool isHitTestVisible(const QObject *item) const;
+        bool isCaptionInteractive(const QObject *item) const;
 
         /**
          * @brief 标记/取消命中测试可见,以便在标题栏内仍可交互。
@@ -102,7 +102,7 @@ namespace HandyWindow::Internal
          * @param visible true 注册,false 取消注册。
          * @return 设置成功返回 true,失败返回 false。
          */
-        bool setHitTestVisible(QObject *item, bool visible);
+        bool setCaptionInteractive(QObject *item, bool visible);
 
         /**
          * @brief 在窗口坐标系下进行命中测试,返回命中区域类型。
@@ -156,19 +156,19 @@ namespace HandyWindow::Internal
         /**
          * @brief 将窗口居中显示在所在屏幕。
          */
-        virtual void centralize();
+        virtual void centerOnScreen();
 
         /**
          * @brief 将窗口提升为前台并请求激活。
          */
-        virtual void raiseWindow();
+        virtual void activateWindow();
 
     protected:
         /**
          * @brief 平台初始化的钩子,默认无操作,派生类覆盖以挂接平台资源。
          * @return 默认返回 true 表示无需额外初始化。
          */
-        virtual bool setupPlatform();
+        virtual bool attachToPlatform();
 
         /**
          * @brief 平台清理的钩子,默认无操作,派生类覆盖以释放平台资源。
@@ -179,7 +179,7 @@ namespace HandyWindow::Internal
          * @brief 获取窗口项代理的原始指针。
          * @return 代理指针,可能为 nullptr。
          */
-        WindowItemDelegate *itemDelegate() const;
+        WindowDelegate *itemDelegate() const;
 
         /**
          * @brief 从代理刷新当前关联的 QWindow。
@@ -215,11 +215,11 @@ namespace HandyWindow::Internal
          */
         void removeDeadItems();
 
-        std::unique_ptr<WindowItemDelegate> item_delegate_;
+        std::unique_ptr<WindowDelegate> item_delegate_;
         QPointer<QWindow> window_;
-        QPointer<QObject> title_bar_;
-        QHash<SystemButton, QPointer<QObject>> system_buttons_;
-        QList<QPointer<QObject>> hit_test_visible_items_;
+        QPointer<QObject> caption_area_;
+        QHash<CaptionButton, QPointer<QObject>> caption_buttons_;
+        QList<QPointer<QObject>> caption_interactive_items_;
         QHash<QString, QVariant> attributes_;
         bool is_ready_ = false;
     };

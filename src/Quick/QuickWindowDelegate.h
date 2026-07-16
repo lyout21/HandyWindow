@@ -1,6 +1,6 @@
 ﻿#pragma once
 
-#include "Core/WindowItemDelegate.h"
+#include "Core/WindowDelegate.h"
 
 #include <QPointer>
 
@@ -9,16 +9,16 @@ class QQuickWindow;
 namespace HandyWindow::Internal
 {
     /**
-     * @brief WindowItemDelegate 的 QQuickWindow 实现,适配 Quick 体系的命中测试与几何查询。
+     * @brief WindowDelegate 的 QQuickWindow 实现,适配 Quick 体系的命中测试与几何查询。
      */
-    class QuickItemDelegate final : public WindowItemDelegate
+    class QuickWindowDelegate final : public WindowDelegate
     {
     public:
         /**
          * @brief 使用宿主 QQuickWindow 构造代理。
          * @param host_window 宿主 QQuickWindow,后续所有查询都基于该窗口展开。
          */
-        explicit QuickItemDelegate(QQuickWindow *host_window);
+        explicit QuickWindowDelegate(QQuickWindow *host_window);
 
         /**
          * @brief 返回宿主 QQuickWindow。

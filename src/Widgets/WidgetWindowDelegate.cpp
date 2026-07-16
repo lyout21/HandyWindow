@@ -1,4 +1,4 @@
-﻿#include "WidgetItemDelegate.h"
+﻿#include "WidgetWindowDelegate.h"
 
 #include <QWidget>
 #include <QWindow>
@@ -9,7 +9,7 @@ namespace HandyWindow::Internal
      * @brief 使用宿主 QWidget 构造代理。
      * @param host_widget 宿主 QWidget,后续所有查询都基于该控件展开。
      */
-    WidgetItemDelegate::WidgetItemDelegate(QWidget *host_widget)
+    WidgetWindowDelegate::WidgetWindowDelegate(QWidget *host_widget)
         : host_widget_(host_widget)
     {
     }
@@ -18,7 +18,7 @@ namespace HandyWindow::Internal
      * @brief 返回宿主 QWidget。
      * @return 宿主 QWidget 指针,可能为 nullptr。
      */
-    QObject *WidgetItemDelegate::hostObject() const
+    QObject *WidgetWindowDelegate::hostObject() const
     {
         return host_widget_;
     }
@@ -27,7 +27,7 @@ namespace HandyWindow::Internal
      * @brief 返回宿主 QWidget 对应的 QWindow。
      * @return QWindow 指针,可能为 nullptr。
      */
-    QWindow *WidgetItemDelegate::hostWindow() const
+    QWindow *WidgetWindowDelegate::hostWindow() const
     {
         return host_widget_ ? host_widget_->windowHandle() : nullptr;
     }
@@ -36,7 +36,7 @@ namespace HandyWindow::Internal
      * @brief 返回宿主 QWidget 的内部 WinId。
      * @return 原生窗口句柄,无效时返回 0。
      */
-    WId WidgetItemDelegate::nativeWindowId() const
+    WId WidgetWindowDelegate::nativeWindowId() const
     {
         return host_widget_ ? host_widget_->internalWinId() : 0;
     }
@@ -47,7 +47,7 @@ namespace HandyWindow::Internal
      * @param window 目标窗口。
      * @return 属于该窗口的 QWidget 返回 true,否则返回 false。
      */
-    bool WidgetItemDelegate::belongsToWindow(const QObject *item, const QWindow *window) const
+    bool WidgetWindowDelegate::belongsToWindow(const QObject *item, const QWindow *window) const
     {
         const auto widget = qobject_cast<const QWidget *>(item);
         return widget && host_widget_ && widget->window() == host_widget_ && host_widget_->windowHandle() == window;
@@ -58,7 +58,7 @@ namespace HandyWindow::Internal
      * @param item 待判断对象。
      * @return 可见返回 true,否则返回 false。
      */
-    bool WidgetItemDelegate::isVisible(const QObject *item) const
+    bool WidgetWindowDelegate::isVisible(const QObject *item) const
     {
         const auto widget = qobject_cast<const QWidget *>(item);
         return widget && host_widget_ && widget->isVisibleTo(host_widget_);
@@ -69,7 +69,7 @@ namespace HandyWindow::Internal
      * @param item 待判断对象。
      * @return 可用返回 true,否则返回 false。
      */
-    bool WidgetItemDelegate::isEnabled(const QObject *item) const
+    bool WidgetWindowDelegate::isEnabled(const QObject *item) const
     {
         const auto widget = qobject_cast<const QWidget *>(item);
         return widget && widget->isEnabled();
@@ -80,7 +80,7 @@ namespace HandyWindow::Internal
      * @param item 目标对象。
      * @return 对象在宿主窗口坐标系下的矩形,无效时返回空矩形。
      */
-    QRect WidgetItemDelegate::geometryInWindow(const QObject *item) const
+    QRect WidgetWindowDelegate::geometryInWindow(const QObject *item) const
     {
         const auto widget = qobject_cast<const QWidget *>(item);
         if (!widget || !host_widget_)
@@ -96,7 +96,7 @@ namespace HandyWindow::Internal
      * @param global_pos 屏幕全局坐标。
      * @return 宿主控件局部坐标。
      */
-    QPoint WidgetItemDelegate::mapFromGlobal(const QPoint &global_pos) const
+    QPoint WidgetWindowDelegate::mapFromGlobal(const QPoint &global_pos) const
     {
         return host_widget_ ? host_widget_->mapFromGlobal(global_pos) : QPoint();
     }
